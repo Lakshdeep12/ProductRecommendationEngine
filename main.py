@@ -1,22 +1,28 @@
+from pathlib import Path
+
 from flask import Flask, request, render_template
+import numpy as np
 import pandas as pd
 from sklearn.metrics.pairwise import cosine_similarity
 from sentence_transformers import SentenceTransformer
 
+BASE_DIR = Path(__file__).resolve().parent
+
 # Load a pre-trained Sentence-BERT model
 model = SentenceTransformer('all-MiniLM-L6-v2')
-# Load the embeddings and product data
-df = pd.read_pickle(r'Model\recommendation_engine.pkl')
+# Load the product data and its precomputed embeddings
+df = pd.read_csv(BASE_DIR / 'Model' / 'data.csv')
+embeddings = np.load(BASE_DIR / 'Model' / 'product_embeddings.npy')
 
 df['imgs'] = df['imgs'].apply(lambda x: eval(x) if isinstance(x, str) else x)
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=str(BASE_DIR))
 
 # Function to get recommendations
 def recommend_products(query, top_k=10):
     query = query.lower()
     query_embedding = model.encode(query)
-    df['similarity'] = df['embeddings'].apply(lambda x: cosine_similarity([query_embedding], [x]).flatten()[0])
+    df['similarity'] = cosine_similarity([query_embedding], embeddings).flatten()
     recommendations = df.sort_values(by='similarity', ascending=False).head(top_k)
     return recommendations[['title', 'brand', 'category', 'similarity', 'imgs']]
 
